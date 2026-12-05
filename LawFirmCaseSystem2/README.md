@@ -18,6 +18,21 @@ and more. If there is no data yet, it offers to create some. Every question
 shows an example and a default in [brackets]; press Enter on an empty answer,
 or Ctrl+C, to go back to the menu. Changes are saved when you quit.
 
+To use it in a web browser instead:
+
+```bash
+python main.py gui
+```
+
+Then open http://localhost:8000 (in a GitHub codespace, click **Open in Browser**
+when it offers, or open the **PORTS** tab). The page has three tabs: **Find cases**
+(by ID, by the start of a client's name, or between two dates), **Sort race** (every
+sorting algorithm on the same 100, 500, 1,000, 10,000 or 1,000,000 cases, 3 runs each,
+ranked by average time in ms, with a CSV download of every race; at 1,000,000, Insertion
+sort runs only on already sorted input, because O(n²) on random input would take hours) and **Charts** (the figures
+from `python main.py plot`). It needs nothing installed. Press Ctrl+C in the terminal
+to stop it.
+
 The other commands, for the experiments and the presentation:
 
 ```bash
@@ -39,6 +54,7 @@ repository (the CSV is about 250 MB). For charts: `pip install matplotlib`.
 |---|---|
 | `main.py` | The one command that runs everything; on its own it opens the menu |
 | `app.py` | The interactive menu: asks questions and shows results; all the work is done by `CaseManager` |
+| `gui.py`, `gui.html` | The web interface: a small built-in web server (`gui.py`) and the page it serves (`gui.html`) |
 | `case_types.py` | The tree of practice areas (root, 4 case types, 16 subcases) |
 | `records.py` | The case record classes, the key functions and the `check_case` rulebook |
 | `generator.py` | Builds the repeatable fake dataset and saves and loads the CSV |
