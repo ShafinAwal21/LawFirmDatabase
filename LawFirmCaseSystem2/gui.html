@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Law Firm Case Manager</title>
+<style>
+  /* Colours as named tokens, redefined for dark mode. */
+  :root {
+    --bg: #f6f5f1; --surface: #ffffff; --ink: #1f1f1e; --muted: #6b6a65;
+    --line: #e4e3df; --accent: #2a5bd7; --accent-ink: #ffffff; --accent-soft: #e8eefc;
+    --good: #1a7f4e; --bad: #b3261e; --bar: #2a78d6; --bar-slow: #eb6834; --open: #a15c00;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161615; --surface: #1f1f1d; --ink: #ecebe6; --muted: #a3a29c;
+      --line: #34332f; --accent: #7aa2ff; --accent-ink: #111; --accent-soft: #232b40;
+      --good: #57c48a; --bad: #ff8a80; --bar: #5b9cf0; --bar-slow: #f28a5c; --open: #e0a54a;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }   /* beats display:flex on rows and labels */
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  header { background: var(--surface); border-bottom: 1px solid var(--line); }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 16px; }
+  .top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; padding: 18px 0 6px; }
+  h1 { font-size: 20px; margin: 0; }
+  .summary { color: var(--muted); font-size: 13px; }
+  nav { display: flex; gap: 4px; }
+  nav button { background: none; border: 0; border-bottom: 3px solid transparent; color: var(--muted);
+               font: inherit; font-weight: 600; padding: 10px 12px; cursor: pointer; }
+  nav button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+  main { padding: 20px 0 48px; }
+  section[hidden] { display: none; }
+  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+          padding: 16px; margin-bottom: 16px; min-width: 0; }
+  .card h2 { font-size: 16px; margin: 0 0 4px; }
+  .hint { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
+  form { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+  label, .lbl { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); gap: 3px; }
+  input, select { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
+                  border-radius: 6px; padding: 7px 9px; min-width: 0; }
+  input:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .go { background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 6px;
+        font: inherit; font-weight: 600; padding: 8px 16px; cursor: pointer; }
+  .go:disabled { opacity: .6; cursor: wait; }
+  .ghost { background: none; border: 1px solid var(--line); color: var(--ink); border-radius: 6px;
+           font: inherit; padding: 6px 12px; cursor: pointer; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg button { background: var(--bg); color: var(--ink); border: 0; border-right: 1px solid var(--line);
+                font: inherit; padding: 7px 12px; cursor: pointer; }
+  .seg button:last-child { border-right: 0; }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .out { margin-top: 14px; }
+  .timing { display: inline-block; background: var(--accent-soft); color: var(--ink); border-radius: 999px;
+            font-size: 12px; padding: 2px 10px; margin: 4px 0 8px; }
+  .error { color: var(--bad); font-weight: 600; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th { text-align: left; color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--line); padding: 6px 8px; }
+  td { border-bottom: 1px solid var(--line); padding: 6px 8px; vertical-align: top; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  tr.click { cursor: pointer; }
+  tr.click:hover td { background: var(--accent-soft); }
+  .open { color: var(--open); }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; font-size: 14px; }
+  dt { color: var(--muted); }
+  dd { margin: 0; }
+  .stats { display: flex; flex-wrap: wrap; gap: 10px 28px; margin: 6px 0 12px; }
+  .stat b { display: block; font-size: 20px; }
+  .stat span { color: var(--muted); font-size: 12px; }
+  .bar { height: 10px; border-radius: 5px; background: var(--bar); min-width: 2px; }
+  .bar.slow { background: var(--bar-slow); }
+  .barcell { width: 28%; min-width: 90px; }
+  .ok { color: var(--good); font-weight: 600; }
+  .figs { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); }
+  .figs img { width: 100%; height: auto; border-radius: 6px; background: #fff; display: block; }
+  .figs figcaption { font-size: 13px; color: var(--muted); margin-top: 6px; }
+  code { background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; font-size: 13px; }
+  /* Changing cases and saving */
+  .save-area { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: 13px; }
+  .badge { background: var(--accent-soft); color: var(--open); border-radius: 999px; padding: 2px 10px; font-weight: 600; }
+  .actions { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 12px; display: grid; gap: 12px; }
+  .actions h3 { font-size: 14px; margin: 0; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+  .danger { background: none; border: 1px solid var(--bad); color: var(--bad); border-radius: 6px;
+            font: inherit; padding: 6px 12px; cursor: pointer; }
+  .danger.armed { background: var(--bad); color: var(--surface); font-weight: 600; }
+  .msg { margin: 0; font-weight: 600; }
+  .msg.ok { color: var(--good); }
+  .msg.error { color: var(--bad); }
+  input[type="number"] { width: 90px; }
+  fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px 12px; margin: 0; min-width: 0; }
+  legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
+  .stack { display: grid; gap: 12px; }
+  @media (max-width: 520px) { .figs { grid-template-columns: 1fr; } .barcell { display: none; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="top">
+      <h1>Law Firm Case Manager</h1>
+      <span class="summary" id="summary">Loading…</span>
+      <span class="save-area" id="save-area" hidden>
+        <span class="badge" id="unsaved">Unsaved changes</span>
+        <button class="go" id="save">Save to CSV</button>
+      </span>
+    </div>
+    <nav role="tablist">
+      <button role="tab" aria-selected="true" data-tab="find">Find cases</button>
+      <button role="tab" aria-selected="false" data-tab="new">Open a case</button>
+      <button role="tab" aria-selected="false" data-tab="trees">BST vs AVL</button>
+      <button role="tab" aria-selected="false" data-tab="race">Sort race</button>
+      <button role="tab" aria-selected="false" data-tab="charts">Charts</button>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- ======================= Find cases ======================= -->
+  <section id="find">
+    <div class="grid">
+      <div class="card">
+        <h2>Look up a case</h2>
+        <p class="hint" id="id-hint">By its case ID.</p>
+        <form id="case-form">
+          <label>Case ID <input id="case-id" inputmode="numeric" placeholder="600000" required></label>
+          <button class="go">Find</button>
+        </form>
+        <div class="out" id="case-out"></div>
+      </div>
+      <div class="card">
+        <h2>Find a client</h2>
+        <p class="hint">Type a full name or just the start: Smith, or Garcia, M.</p>
+        <form id="name-form">
+          <label>Client name <input id="name" placeholder="Smith" required></label>
+          <button class="go">Search</button>
+        </form>
+        <div class="out" id="name-out"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Cases filed between two dates</h2>
+      <p class="hint">With the number of cases and the total billed.</p>
+      <form id="range-form">
+        <label>From <input type="date" id="start" value="2025-01-01" required></label>
+        <label>To <input type="date" id="end" value="2025-12-31" required></label>
+        <button class="go">List cases</button>
+      </form>
+      <div class="out" id="range-out"></div>
+    </div>
+    <div class="card" id="detail" hidden></div>
+    <div class="card" id="case-detail" hidden></div>
+  </section>
+
+  <!-- ======================= Open a case ======================= -->
+  <section id="new" hidden>
+    <div class="card">
+      <h2>Open a new case</h2>
+      <p class="hint">The lists only offer what the rulebook allows: the sides our client can take
+        and the attorneys who practise in that area. New cases get the next case ID.</p>
+      <form id="new-form" class="stack">
+        <fieldset><legend>The case</legend>
+          <div class="row">
+            <label>Practice area <select id="n-type"></select></label>
+            <label>Kind of case <select id="n-sub"></select></label>
+            <label>Our client is the <select id="n-role"></select></label>
+            <label>Attorney <select id="n-att"></select></label>
+          </div>
+          <p class="hint" id="n-role-note" style="margin:8px 0 0"></p>
+        </fieldset>
+        <fieldset><legend>The client</legend>
+          <div class="row" style="margin-bottom:10px">
+            <span class="seg" role="group" aria-label="Which client">
+              <button type="button" id="n-existing" aria-pressed="true">Existing client</button>
+              <button type="button" id="n-newclient" aria-pressed="false">New client</button>
+            </span>
+          </div>
+          <div class="row" id="n-find-row">
+            <label>Client name <input id="n-find" placeholder="Smith, or Garcia, M"></label>
+            <button type="button" class="ghost" id="n-find-go">Find</button>
+            <label>Choose <select id="n-client"><option value="">Search for a client first</option></select></label>
+          </div>
+          <div class="row" id="n-new-row" hidden>
+            <label>Name, written Last, First <input id="n-name" placeholder="Garcia, Maria"></label>
+            <label>Job title <input id="n-job" placeholder="Not given"></label>
+          </div>
+        </fieldset>
+        <fieldset><legend>Details</legend>
+          <div class="row">
+            <label>Filing date <input type="date" id="n-filed" required></label>
+            <label>Opposing party (optional) <input id="n-opp" placeholder="Acme Corp."></label>
+          </div>
+        </fieldset>
+        <div><button class="go" id="n-go">Open case</button></div>
+      </form>
+      <div class="out" id="new-out"></div>
+    </div>
+    <div class="card">
+      <h2>Check the database is consistent</h2>
+      <p class="hint">Compares the dictionary, the AVL tree and the client lists case by case.
+        Run it after making changes.</p>
+      <button class="go" id="check-go">Run the check</button>
+      <div class="out" id="check-out"></div>
+    </div>
+  </section>
+
+  <!-- ======================= BST vs AVL ======================= -->
+  <section id="trees" hidden>
+    <div class="card">
+      <h2>Plain BST vs AVL tree</h2>
+      <p class="hint">Both trees get the same cases, one node per filing date. Then each looks up the
+        latest date <span id="t-runs">1,000</span> times. New cases arrive in roughly date order, which
+        is the plain BST's worst case.</p>
+      <form id="tree-form">
+        <div class="lbl">How many cases <span class="seg" id="t-sizes" role="group" aria-label="How many cases"></span></div>
+        <label>Insert them in
+          <select id="t-order">
+            <option value="date">Date order (how cases arrive)</option>
+            <option value="random">Random order</option>
+          </select>
+        </label>
+        <button class="go" id="tree-go">Build both trees</button>
+      </form>
+      <div class="out" id="tree-out"></div>
+    </div>
+  </section>
+
+  <!-- ======================= Sort race ======================= -->
+  <section id="race" hidden>
+    <div class="card">
+      <h2>Sort race</h2>
+      <p class="hint">Every algorithm sorts the same cases, <span id="runs">3</span> runs each.
+        They're ranked by average time, fastest first.</p>
+      <form id="race-form">
+        <div class="lbl">How many cases <span class="seg" id="sizes" role="group" aria-label="How many cases"></span></div>
+        <label>Sort by <select id="field"></select></label>
+        <label>Input order
+          <select id="order">
+            <option value="random">Random</option>
+            <option value="sorted">Already sorted (best case)</option>
+            <option value="reversed">Reversed (worst case)</option>
+          </select>
+        </label>
+        <button class="go" id="race-go">Run the race</button>
+      </form>
+      <p class="hint" id="race-note" style="margin-top:10px"></p>
+      <div class="out" id="race-out"></div>
+    </div>
+    <div class="card" id="log-card" hidden>
+      <h2>Results so far</h2>
+      <p class="hint">Every race you run is added here. Download it for your report's results table.</p>
+      <div class="scroll"><table id="log"></table></div>
+      <p style="margin:12px 0 0"><button class="ghost" id="download">Download as CSV</button>
+        <button class="ghost" id="clear">Clear</button></p>
+    </div>
+  </section>
+
+  <!-- ======================= Charts ======================= -->
+  <section id="charts" hidden>
+    <div class="card">
+      <h2>Charts</h2>
+      <p class="hint">From the full benchmark. Both axes are logarithmic, so the slope of each line
+        shows its growth rate: about 1 for O(n log n), about 2 for O(n²).</p>
+      <div class="figs" id="figs"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+// ---- small helpers -----------------------------------------------------------
+// el() builds elements with textContent, so text from the data is never treated as HTML.
+function el(tag, attrs, ...kids) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === "class") node.className = v;
+    else if (k.startsWith("on")) node.addEventListener(k.slice(2), v);
+    else node.setAttribute(k, v);
+  }
+  for (const kid of kids.flat(Infinity)) {
+    if (kid != null) node.append(kid instanceof Node ? kid : String(kid));
+  }
+  return node;
+}
+const $ = id => document.getElementById(id);
+const fmtN = n => Number(n).toLocaleString("en-US");
+function fmtTime(seconds) {              // 82 µs, 0.004 ms, 12.5 ms or 3.2 s
+  if (seconds < 0.0001) return (seconds * 1e6).toFixed(1) + " µs";
+  if (seconds < 0.001) return (seconds * 1000).toFixed(3) + " ms";
+  if (seconds < 1) return (seconds * 1000).toFixed(1) + " ms";
+  return seconds.toFixed(1) + " s";
+}
+// Sorting times are always shown in milliseconds: 0.004, 3.27, 1,234.5
+const fmtMs = ms => ms < 0.1 ? ms.toFixed(3) : ms < 10 ? ms.toFixed(2)
+  : ms.toLocaleString("en-US", {minimumFractionDigits: 1, maximumFractionDigits: 1});
+const sortMs = seconds => fmtMs(seconds * 1000) + " ms";
+
+async function api(path, params) {
+  const res = await fetch(path + "?" + new URLSearchParams(params || {}));
+  const body = await res.json();
+  if (!res.ok) throw new Error(body.error || "Something went wrong.");
+  return body;
+}
+// Changes are POSTed as JSON (the server refuses anything else).
+async function post(path, body) {
+  const res = await fetch(path, {method: "POST", headers: {"Content-Type": "application/json"},
+                                 body: JSON.stringify(body || {})});
+  const reply = await res.json();
+  if (!res.ok) throw new Error(reply.error || "Something went wrong.");
+  return reply;
+}
+function show(target, ...nodes) { target.replaceChildren(...nodes.flat(Infinity).filter(n => n != null)); }
+function fail(target, err) { show(target, el("p", {class: "error"}, err.message)); }
+// inMs: the timing includes a sort, so show it in milliseconds whatever its size.
+function timing(seconds, how, inMs) {
+  return el("span", {class: "timing"}, `${inMs ? sortMs(seconds) : fmtTime(seconds)} · ${how}`);
+}
+async function busy(button, work) {
+  button.disabled = true;
+  try { await work(); } finally { button.disabled = false; }
+}
+
+// A table of cases. Clicking a row opens that case.
+function caseTable(rows) {
+  return el("div", {class: "scroll"}, el("table", {},
+    el("thead", {}, el("tr", {}, ["ID", "Filed", "Subcase", "Client", "Status / outcome"]
+      .map(h => el("th", {}, h)))),
+    el("tbody", {}, rows.map(r => el("tr", {class: "click", title: "Show this case",
+        onclick: () => openCase(r.id)},
+      el("td", {}, r.id), el("td", {}, r.filed), el("td", {}, r.subcase), el("td", {}, r.client),
+      el("td", {class: ["Open", "Pending"].includes(r.status) ? "open" : ""}, r.status))))));
+}
+
+function caseCard(c) {
+  const rows = [
+    ["Type", `${c.type} / ${c.subcase}`],
+    ["Client", `${c.client} (${c.role}), ${c.job}`],
+    ["Attorney", `${c.attorney}, ${c.rate}/hr`],
+    ["Filed", c.filed],
+    ["Status", c.status === "Closed" ? `Closed ${c.closed_on}: ${c.outcome}` : c.status],
+    ["Billed", c.billed],
+  ];
+  if (c.settlement) rows.push(["Settlement", `${c.settlement} paid to our client`]);
+  for (const p of c.parties) rows.push([p.role, p.name]);
+  return el("div", {},
+    el("h2", {}, `Case ${c.id}`),
+    el("dl", {}, rows.map(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])));
+}
+
+// ---- Changing a case -----------------------------------------------------------
+// Every case shown gets a panel of the changes the rulebook allows for it.
+// After a change the case is drawn again from the server's answer.
+let OPTS = null;                         // the choices from /api/options
+function renderCase(box, c, ...before) {
+  show(box, ...before, caseCard(c), caseActions(c, box));
+}
+
+function caseActions(c, box) {
+  const msg = el("p", {class: "msg"});
+  async function change(button, path, body) {
+    await busy(button, async () => {
+      try {
+        const r = await post(path, {id: c.id, ...body});
+        if (r.case) renderCase(box, r.case, el("p", {class: "msg ok"}, "✓ " + r.message));
+        else show(box, el("p", {class: "msg ok"}, "✓ " + r.message));
+        refreshSummary();
+      } catch (err) { msg.className = "msg error"; msg.textContent = err.message; }
+    });
+  }
+
+  // Remove: the first click arms the button, the second one removes.
+  const cancel = el("button", {type: "button", class: "ghost", hidden: "",
+    onclick: () => { remove.classList.remove("armed"); remove.textContent = "Remove this record…"; cancel.hidden = true; }},
+    "Cancel");
+  const remove = el("button", {type: "button", class: "danger", onclick: () => {
+    if (!remove.classList.contains("armed")) {
+      remove.classList.add("armed");
+      remove.textContent = `Yes, remove case ${fmtN(c.id)} permanently`;
+      cancel.hidden = false;
+      return;
+    }
+    change(remove, "/api/remove", {});
+  }}, "Remove this record…");
+  const removeRow = el("div", {class: "row"}, remove, cancel);
+
+  if (c.status === "Closed") {
+    return el("div", {class: "actions"},
+      el("p", {class: "hint", style: "margin:0"}, "This case is closed. A closed record can't be reopened or closed again."),
+      removeRow, msg);
+  }
+
+  const other = c.status === "Open" ? "Pending" : "Open";
+  const statusBtn = el("button", {type: "button", class: "ghost",
+    onclick: () => change(statusBtn, "/api/status", {status: other})}, `Mark as ${other}`);
+
+  const hours = el("input", {type: "number", min: "1", max: "10000", value: "1", "aria-label": "Hours"});
+  const billBtn = el("button", {type: "button", class: "ghost",
+    onclick: () => change(billBtn, "/api/bill", {hours: hours.value})}, "Add hours");
+
+  // Close: the outcomes depend on our client's side; a settlement only for a Plaintiff who Settled.
+  const outcome = el("select", {}, (OPTS ? OPTS.outcomes[c.role] : []).map(o => el("option", {}, o)));
+  const today = OPTS ? OPTS.today : c.filed;
+  const closedOn = el("input", {type: "date", value: today > c.filed ? today : c.filed});
+  const amount = el("input", {placeholder: "50000 or $50,000.00", inputmode: "decimal"});
+  const amountLabel = el("label", {}, "Settlement paid to our client", amount);
+  const showAmount = () => { amountLabel.hidden = !(c.role === "Plaintiff" && outcome.value === "Settled"); };
+  outcome.addEventListener("change", showAmount);
+  showAmount();
+  const closeBtn = el("button", {type: "button", class: "go", onclick: () =>
+    change(closeBtn, "/api/close", {outcome: outcome.value, closed_on: closedOn.value,
+                                    settlement: amountLabel.hidden ? "" : amount.value})}, "Close the case");
+
+  return el("div", {class: "actions"},
+    el("h3", {}, "Change this case"),
+    el("div", {class: "row"}, statusBtn,
+      el("label", {}, `Hours at ${c.rate}/hr`, hours), billBtn),
+    el("div", {class: "row"},
+      el("label", {}, `Outcome (our client was the ${c.role})`, outcome),
+      el("label", {}, "Closing date", closedOn), amountLabel, closeBtn),
+    removeRow, msg);
+}
+
+// ---- Find cases ----------------------------------------------------------------
+async function openCase(id) {
+  const box = $("case-detail");
+  box.hidden = false;
+  try {
+    const r = await api("/api/case", {id});
+    renderCase(box, r.case, timing(r.seconds, r.how));
+  } catch (err) { fail(box, err); }
+  box.scrollIntoView({behavior: "smooth", block: "nearest"});
+}
+
+$("case-form").addEventListener("submit", e => {
+  e.preventDefault();
+  busy(e.submitter, async () => {
+    try {
+      const r = await api("/api/case", {id: $("case-id").value});
+      renderCase($("case-out"), r.case, timing(r.seconds, r.how));
+    } catch (err) { fail($("case-out"), err); }
+  });
+});
+
+$("name-form").addEventListener("submit", e => {
+  e.preventDefault();
+  const out = $("name-out");
+  busy(e.submitter, async () => {
+    show(out, el("p", {class: "hint"}, "Searching… (the first search sorts every name once)"));
+    try {
+      const r = await api("/api/clients", {prefix: $("name").value});
+      const notes = [timing(r.seconds, r.how)];
+      if (r.built_seconds) notes.push(el("p", {class: "hint"},
+        `First name search: sorted every case by name once with Merge Sort in ${sortMs(r.built_seconds)}. Later searches skip this.`));
+      if (!r.total_clients) return show(out, ...notes, el("p", {}, "No client name starts with that. Names are written Last, First."));
+      show(out, ...notes,
+        el("p", {class: "hint"}, `${fmtN(r.total_clients)} client(s), ${fmtN(r.total_cases)} case(s).` +
+          (r.total_clients > 50 ? " Showing the first 50: type more of the name to narrow it." : " Click one to see their cases.")),
+        el("div", {class: "scroll"}, el("table", {},
+          el("thead", {}, el("tr", {}, el("th", {}, "Client"), el("th", {}, "Job"), el("th", {class: "num"}, "Cases"))),
+          el("tbody", {}, r.clients.map(c => el("tr", {class: "click", onclick: () => openClient(c.id)},
+            el("td", {}, c.name), el("td", {}, c.job), el("td", {class: "num"}, c.cases)))))));
+    } catch (err) { fail(out, err); }
+  });
+});
+
+async function openClient(id) {
+  const box = $("detail");
+  box.hidden = false;
+  try {
+    const r = await api("/api/client", {id});
+    show(box, el("h2", {}, `${r.name}: ${r.rows.length} case(s)`),
+      el("p", {class: "hint"}, `${r.job}. Oldest first; click a case for the details.`),
+      timing(r.seconds, r.how, true), caseTable(r.rows));
+  } catch (err) { fail(box, err); }
+  box.scrollIntoView({behavior: "smooth", block: "nearest"});
+}
+
+$("range-form").addEventListener("submit", e => {
+  e.preventDefault();
+  const out = $("range-out");
+  busy(e.submitter, async () => {
+    try {
+      const r = await api("/api/range", {start: $("start").value, end: $("end").value});
+      show(out, timing(r.seconds, r.how),
+        el("div", {class: "stats"},
+          el("div", {class: "stat"}, el("b", {}, fmtN(r.count)), el("span", {}, "cases")),
+          el("div", {class: "stat"}, el("b", {}, r.billing), el("span", {}, "billed in total")),
+          el("div", {class: "stat"}, el("b", {}, fmtN(r.open)), el("span", {}, "still open or pending"))),
+        r.count > 100 ? el("p", {class: "hint"}, "The first 100 in date order:") : null,
+        r.count ? caseTable(r.rows) : el("p", {}, "No cases were filed in that period."));
+    } catch (err) { fail(out, err); }
+  });
+});
+
+// ---- Open a case -------------------------------------------------------------
+let newClient = false;
+function fillNewForm() {
+  const type = OPTS.types.find(t => t.name === $("n-type").value) || OPTS.types[0];
+  show($("n-sub"), type.subcases.map(s => el("option", {}, s)));
+  show($("n-role"), type.roles.map(r => el("option", {}, r)));
+  $("n-role").disabled = type.roles.length === 1;
+  $("n-role-note").textContent = type.roles.length === 1
+    ? `In ${type.name} cases the firm only represents the ${type.roles[0]}.` : "";
+  show($("n-att"), type.attorneys.map(a => el("option", {value: a.id}, `${a.name} · ${a.rate}/hr`)));
+}
+function setClientMode(isNew) {
+  newClient = isNew;
+  $("n-existing").setAttribute("aria-pressed", String(!isNew));
+  $("n-newclient").setAttribute("aria-pressed", String(isNew));
+  $("n-find-row").hidden = isNew;
+  $("n-new-row").hidden = !isNew;
+}
+$("n-type").addEventListener("change", fillNewForm);
+$("n-existing").addEventListener("click", () => setClientMode(false));
+$("n-newclient").addEventListener("click", () => setClientMode(true));
+
+async function findClientForForm() {
+  const pick = $("n-client");
+  try {
+    const r = await api("/api/clients", {prefix: $("n-find").value});
+    if (!r.total_clients) {
+      show(pick, el("option", {value: ""}, "No client name starts with that"));
+      return;
+    }
+    show(pick, r.clients.map(c => el("option", {value: c.id},
+      `${c.name} · ${c.job} · ${c.cases} case(s)`)));
+  } catch (err) { show(pick, el("option", {value: ""}, err.message)); }
+}
+$("n-find-go").addEventListener("click", e => busy(e.currentTarget, findClientForForm));
+$("n-find").addEventListener("keydown", e => {
+  if (e.key === "Enter") { e.preventDefault(); $("n-find-go").click(); }
+});
+
+$("new-form").addEventListener("submit", e => {
+  e.preventDefault();
+  const out = $("new-out");
+  const body = {subcase: $("n-sub").value, role: $("n-role").value, attorney: $("n-att").value,
+                filed: $("n-filed").value, opposing: $("n-opp").value};
+  if (newClient) { body.name = $("n-name").value; body.job = $("n-job").value; }
+  else if (!$("n-client").value) return show(out, el("p", {class: "error"},
+    "Find the client by name first, or choose New client."));
+  else body.client_id = $("n-client").value;
+  busy($("n-go"), async () => {
+    try {
+      const r = await post("/api/open", body);
+      renderCase(out, r.case, el("p", {class: "msg ok"}, "✓ " + r.message));
+      refreshSummary();
+    } catch (err) { fail(out, err); }
+  });
+});
+
+$("check-go").addEventListener("click", e => busy(e.currentTarget, async () => {
+  const out = $("check-out");
+  show(out, el("p", {class: "hint"}, "Checking every case…"));
+  try {
+    const r = await api("/api/check");
+    show(out, el("p", {class: r.ok ? "msg ok" : "msg error"}, (r.ok ? "✓ " : "✗ ") + r.message),
+      r.ok ? timing(r.seconds, "every case, all three structures") : null);
+  } catch (err) { fail(out, err); }
+}));
+
+// ---- BST vs AVL ----------------------------------------------------------------
+let treeSize = 20000;
+function setTreeSize(n) {
+  treeSize = n;
+  for (const b of $("t-sizes").children) b.setAttribute("aria-pressed", String(Number(b.dataset.n) === n));
+}
+
+$("tree-form").addEventListener("submit", e => {
+  e.preventDefault();
+  const out = $("tree-out");
+  busy($("tree-go"), async () => {
+    show(out, el("p", {class: "hint"}, `Building both trees from ${fmtN(treeSize)} cases…`));
+    try {
+      const r = await api("/api/trees", {n: treeSize, order: $("t-order").value});
+      const [bst, avl] = r.trees;
+      const tallest = Math.max(bst.levels, avl.levels);
+      const verdict = bst.levels > 4 * avl.levels
+        ? `In ${r.order.split(" (")[0]} the plain BST becomes a long chain: ${fmtN(bst.levels)} levels against ` +
+          `the AVL tree's ${avl.levels}. Finding the latest date is about ${fmtN(Math.round(r.search_ratio))}× faster in the AVL tree.`
+        : `In random order both trees stay shallow (${bst.levels} and ${avl.levels} levels), and the plain BST ` +
+          `builds faster because it never rebalances. The AVL tree only pays off when input arrives in order.`;
+      show(out,
+        el("p", {}, el("b", {}, `${fmtN(r.n)} cases on ${fmtN(r.dates)} distinct dates, inserted in ${r.order}.`)),
+        el("div", {class: "scroll"}, el("table", {},
+          el("thead", {}, el("tr", {}, el("th", {}, "Tree"), el("th", {class: "num"}, "Levels"),
+            el("th", {class: "barcell"}, ""), el("th", {class: "num"}, `Nodes walked to find ${r.latest}`),
+            el("th", {class: "num"}, "Build"), el("th", {class: "num"}, `Search (average of ${fmtN(r.runs)})`),
+            el("th", {}, "Correct"))),
+          el("tbody", {}, r.trees.map(t => el("tr", {},
+            el("td", {}, el("b", {}, t.name)), el("td", {class: "num"}, el("b", {}, fmtN(t.levels))),
+            el("td", {class: "barcell"}, el("div", {class: "bar" + (t.levels === tallest && bst.levels !== avl.levels ? " slow" : ""),
+              style: `width:${Math.max(1, 100 * t.levels / tallest)}%`})),
+            el("td", {class: "num"}, fmtN(t.walked)), el("td", {class: "num"}, fmtTime(t.build_ms / 1000)),
+            el("td", {class: "num"}, fmtTime(t.search_ms / 1000)),
+            el("td", {class: t.correct ? "ok" : "error"}, t.correct ? "✓" : "✗ wrong")))))),
+        el("p", {style: "margin-top:12px"}, verdict),
+        el("p", {class: "hint"}, `For scale: the database's own AVL tree holds all ${fmtN(r.db_cases)} ` +
+          `cases in ${r.db_levels} levels. A tree has one node per date, so the plain BST's chain can't be longer ` +
+          `than the number of distinct dates.`));
+    } catch (err) { fail(out, err); }
+  });
+});
+
+// ---- Saving ------------------------------------------------------------------
+$("save").addEventListener("click", e => busy(e.currentTarget, async () => {
+  $("save").textContent = "Saving…";
+  try {
+    const r = await post("/api/save");
+    $("unsaved").textContent = "✓ " + r.message;
+  } catch (err) { $("unsaved").textContent = err.message; }
+  $("save").textContent = "Save to CSV";
+  refreshSummary(true);
+}));
+
+// ---- Sort race -----------------------------------------------------------------
+let raceSize = 1000;
+const log = [];
+
+function setSize(n) {
+  raceSize = n;
+  for (const b of $("sizes").children) b.setAttribute("aria-pressed", String(Number(b.dataset.n) === n));
+  $("race-note").textContent = n >= 1000000
+    ? "A million cases takes about a minute (3 runs of each algorithm). Insertion sort only runs on " +
+      "already sorted input, where it's O(n); on random or reversed input O(n²) would take hours."
+    : n >= 10000
+    ? "Insertion sort is O(n²), so at 10,000 cases it takes a few seconds per run. Please wait for it."
+    : "";
+}
+
+$("race-form").addEventListener("submit", e => {
+  e.preventDefault();
+  const out = $("race-out");
+  busy($("race-go"), async () => {
+    show(out, el("p", {class: "hint"}, `Sorting ${fmtN(raceSize)} cases with every algorithm…`));
+    try {
+      const r = await api("/api/race", {n: raceSize, field: $("field").value, order: $("order").value});
+      const slowest = r.results[r.results.length - 1].average_ms;
+      const runHeads = r.results[0].runs_ms.map((_, i) => el("th", {class: "num"}, `Run ${i + 1} (ms)`));
+      show(out,
+        el("p", {}, el("b", {}, `${fmtN(r.n)} cases, sorted by ${r.field.toLowerCase()}, ${r.order} input.`),
+          ` Times in milliseconds; average of ${r.runs} runs.`),
+        el("div", {class: "scroll"}, el("table", {},
+          el("thead", {}, el("tr", {}, el("th", {}, "#"), el("th", {}, "Algorithm"), el("th", {}, "Big-O"),
+            runHeads, el("th", {class: "num"}, "Average (ms)"), el("th", {class: "barcell"}, ""),
+            el("th", {class: "num"}, "vs fastest"), el("th", {}, "Correct"))),
+          el("tbody", {}, r.results.map((a, i) => el("tr", {},
+            el("td", {}, i + 1), el("td", {}, el("b", {}, a.name)), el("td", {}, a.big_o),
+            a.runs_ms.map(ms => el("td", {class: "num"}, fmtMs(ms))),
+            el("td", {class: "num"}, el("b", {}, fmtMs(a.average_ms))),
+            el("td", {class: "barcell"}, el("div", {class: "bar" + (i === r.results.length - 1 && i > 0 ? " slow" : ""),
+              style: `width:${Math.max(1, 100 * a.average_ms / slowest)}%`})),
+            el("td", {class: "num"}, i === 0 ? "fastest" : `${a.times_slower.toFixed(1)}× slower`),
+            el("td", {class: a.correct ? "ok" : "error"}, a.correct ? "✓" : "✗ wrong")))),
+          el("tbody", {}, r.skipped.map(a => el("tr", {},
+            el("td", {}, "–"), el("td", {}, el("b", {}, a.name)), el("td", {}, a.big_o),
+            el("td", {class: "hint", colspan: String(runHeads.length + 3)}, a.skipped),
+            el("td", {}, "")))))),
+        el("div", {class: "grid", style: "margin-top:16px"},
+          el("div", {}, el("p", {class: "hint"}, `Lowest 5 by ${r.field.toLowerCase()}`), caseTable(r.lowest)),
+          el("div", {}, el("p", {class: "hint"}, `Highest 5 by ${r.field.toLowerCase()}`), caseTable(r.highest))));
+      for (const a of r.results) log.push({n: r.n, field: r.field, order: r.order, ...a});
+      drawLog();
+    } catch (err) { fail(out, err); }
+  });
+});
+
+function drawLog() {
+  $("log-card").hidden = log.length === 0;
+  show($("log"),
+    el("thead", {}, el("tr", {}, ["n", "Sort by", "Input", "Algorithm", "Average (ms)"]
+      .map((h, i) => el("th", {class: i === 0 || i === 4 ? "num" : ""}, h)))),
+    el("tbody", {}, log.map(x => el("tr", {},
+      el("td", {class: "num"}, fmtN(x.n)), el("td", {}, x.field), el("td", {}, x.order),
+      el("td", {}, x.name), el("td", {class: "num"}, fmtMs(x.average_ms))))));
+}
+
+$("download").addEventListener("click", () => {
+  const runs = Math.max(...log.map(x => x.runs_ms.length));
+  const head = ["n", "sort_by", "input_order", "algorithm",
+    ...Array.from({length: runs}, (_, i) => `run_${i + 1}_ms`), "average_ms"];
+  const lines = [head.join(",")].concat(log.map(x => [x.n, `"${x.field}"`, x.order, `"${x.name}"`,
+    ...x.runs_ms.map(ms => ms.toFixed(4)), x.average_ms.toFixed(4)].join(",")));
+  const link = el("a", {href: URL.createObjectURL(new Blob([lines.join("\n")], {type: "text/csv"})),
+    download: "sort_race_results.csv"});
+  link.click();
+  URL.revokeObjectURL(link.href);
+});
+$("clear").addEventListener("click", () => { log.length = 0; drawLog(); });
+
+// ---- Charts --------------------------------------------------------------------
+const CAPTIONS = {
+  "1_sorts_random.png": "Merge, Hybrid, Quick and Python's sorted() on random input.",
+  "2_input_order.png": "How random, sorted and reversed input change each sort.",
+  "3_insertion_sort.png": "Insertion sort: O(n) on sorted input, O(n²) on random input.",
+  "4_duplicate_keys.png": "Many distinct names vs only 16 subcases: Quick sort's three-way split pays off.",
+  "5_trees.png": "Plain BST vs AVL tree: build time and height when dates arrive in order.",
+  "6_search.png": "Linear search vs binary search by client name.",
+};
+async function loadCharts() {
+  const box = $("figs");
+  try {
+    const r = await api("/api/figures");
+    if (!r.figures.length) {
+      return show(box, el("p", {}, "No charts yet. In the terminal, run ",
+        el("code", {}, "python main.py benchmark"), " and then ", el("code", {}, "python main.py plot"),
+        ", then open this tab again."));
+    }
+    show(box, r.figures.map(name => el("figure", {style: "margin:0"},
+      el("img", {src: "/figures/" + encodeURIComponent(name), alt: CAPTIONS[name] || name, loading: "lazy"}),
+      el("figcaption", {}, CAPTIONS[name] || name))));
+  } catch (err) { fail(box, err); }
+}
+
+// ---- tabs and start-up ---------------------------------------------------------
+for (const tab of document.querySelectorAll("nav button")) {
+  tab.addEventListener("click", () => {
+    for (const t of document.querySelectorAll("nav button")) {
+      t.setAttribute("aria-selected", String(t === tab));
+      $(t.dataset.tab).hidden = t !== tab;
+    }
+    if (tab.dataset.tab === "charts") loadCharts();
+  });
+}
+
+// The header line and the save button, redrawn after every change.
+async function refreshSummary(keepMessage) {
+  const s = await api("/api/summary");
+  $("summary").textContent = `${fmtN(s.cases)} cases · ${fmtN(s.clients)} clients · ` +
+    `filed ${s.first_date} to ${s.last_date} · AVL tree ${s.tree_height} levels`;
+  if (s.cases) $("id-hint").textContent = `Case IDs run from ${fmtN(s.first_id)} to ${fmtN(s.last_id)}.`;
+  $("save-area").hidden = !s.changed && !keepMessage;
+  $("save").hidden = !s.changed || !s.can_save;
+  if (s.changed) $("unsaved").textContent = s.can_save
+    ? `Unsaved changes (also offered when you stop the server)`
+    : "Unsaved changes: only part of the data is loaded, so they can't be saved";
+  return s;
+}
+
+(async () => {
+  try {
+    const [s, opts] = await Promise.all([refreshSummary(), api("/api/options")]);
+    OPTS = opts;
+    $("runs").textContent = s.runs;
+    show($("sizes"), s.sizes.map(n => el("button", {type: "button", "data-n": n, "aria-pressed": "false",
+      onclick: () => setSize(n)}, fmtN(n))));
+    show($("field"), Object.entries(s.fields).map(([k, label]) => el("option", {value: k}, label)));
+    setSize(s.sizes.includes(1000) ? 1000 : s.sizes[s.sizes.length - 1]);
+    show($("t-sizes"), s.tree_sizes.map(n => el("button", {type: "button", "data-n": n, "aria-pressed": "false",
+      onclick: () => setTreeSize(n)}, fmtN(n))));
+    setTreeSize(s.tree_sizes.includes(20000) ? 20000 : s.tree_sizes[s.tree_sizes.length - 1]);
+    show($("n-type"), OPTS.types.map(t => el("option", {}, t.name)));
+    fillNewForm();
+    $("n-filed").value = OPTS.today;
+  } catch (err) {
+    $("summary").textContent = "Couldn't reach the server. Is `python main.py gui` still running?";
+  }
+})();
+</script>
+</body>
+</html>
