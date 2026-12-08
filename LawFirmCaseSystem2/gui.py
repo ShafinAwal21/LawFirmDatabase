@@ -24,6 +24,12 @@ in your browser. Like app.py, this file only asks and shows: every search and
 every change is a CaseManager call, and every sort is one of the functions in
 sorting.py, so the page can't put the three indexes out of step.
 
+The data file is made automatically: if data/cases.csv is missing when the
+GUI starts, it generates 1,000,000 cases first, and the page says so.
+"Export current data" (Open a case tab) writes every case as it is now,
+changes included, to data/data.csv. It happens once: an existing data.csv is
+never overwritten.
+
 Saving works like the terminal menu: changes stay in memory until you press
 "Save to CSV" on the page, or answer yes when you stop the server with Ctrl+C.
 If only part of the data was loaded (--max-n), saving is refused, because it
@@ -50,6 +56,7 @@ from trees import AVLTree, BST
 HERE = Path(__file__).resolve().parent
 PAGE = HERE / "gui.html"
 FIGURES = HERE / "results" / "figures"
+EXPORT = DATA.parent / "data.csv"       # "Export current data" writes here, once
 
 RACE_SIZES = (100, 500, 1_000, 10_000, 1_000_000)
 RACE_RUNS = 3                           # runs per algorithm; the average is reported
@@ -158,8 +165,10 @@ def timed(action):
 
 # ---- the questions the page can ask ----------------------------------------
 class Api:
-    def __init__(self, firm: CaseManager, cases: list, loaded_all: bool = True):
+    def __init__(self, firm: CaseManager, cases: list, loaded_all: bool = True,
+                 generated_seconds: float | None = None):
         self.firm = firm
+        self.generated_seconds = generated_seconds   # set if this run created the data file
         self.cases = cases              # in CSV order, which is random: the race's input
                                         # (as loaded: later changes don't affect the race)
         self.loaded_all = loaded_all    # only then is saving to the CSV safe
@@ -184,7 +193,9 @@ class Api:
                 "tree_sizes": [n for n in TREE_SIZES if n <= len(self.cases)],
                 "fields": {k: label for k, (label, _) in FIELDS.items()},
                 "runs": RACE_RUNS, "changed": self.changed, "can_save": self.loaded_all,
-                "data_file": DATA.name}
+                "data_file": DATA.name, "generated_seconds": self.generated_seconds,
+                "export_file": f"{EXPORT.parent.name}/{EXPORT.name}",
+                "exported": EXPORT.exists()}
 
     # ---- the form for a new case: only the choices the rulebook allows ----
     def options(self, q: dict) -> dict:
@@ -296,6 +307,25 @@ class Api:
         self.changed = False
         return {"message": f"Saved {len(self.firm.by_id):,} cases to {DATA.name} "
                            f"in {seconds:.1f} s."}
+
+    def export(self, body: dict) -> dict:
+        """Write every case as it is now to data/data.csv, once. An existing
+        data.csv is never overwritten. The rows go to a temporary file first and
+        are renamed at the end, so a half-written file can't block a later export."""
+        if EXPORT.exists():
+            raise ValueError(f"{EXPORT.name} already exists, so nothing was written. The "
+                             f"export only happens once; delete that file to export again.")
+        temp = EXPORT.with_name(EXPORT.name + ".part")
+        try:
+            seconds, _ = timed(lambda: save_csv(list(self.firm.by_id.values()), temp))
+            temp.replace(EXPORT)
+        except OSError as err:          # disk full, no permission...: say so, don't crash
+            raise ValueError(f"The export couldn't be written: {err}") from None
+        finally:
+            temp.unlink(missing_ok=True)
+        part = "" if self.loaded_all else " (only part of the data was loaded, with --max-n)"
+        return {"message": f"Exported {len(self.firm.by_id):,} cases to "
+                           f"{EXPORT.parent.name}/{EXPORT.name} in {seconds:.1f} s{part}."}
 
     def check(self, q: dict) -> dict:
         try:
@@ -452,7 +482,8 @@ ROUTES = {"/api/summary": "summary", "/api/case": "case", "/api/clients": "clien
           "/api/check": "check"}
 # Anything that changes data is a POST, never a GET, so a link or a reload can't change a case.
 POST_ROUTES = {"/api/open": "open_case", "/api/status": "set_status", "/api/bill": "bill",
-               "/api/close": "close", "/api/remove": "remove", "/api/save": "save"}
+               "/api/close": "close", "/api/remove": "remove", "/api/save": "save",
+               "/api/export": "export"}
 
 
 def make_handler(api: Api):
@@ -520,9 +551,11 @@ def make_handler(api: Api):
 
 
 def run_gui(max_n: int | None = None, port: int = 8000) -> None:
+    generated = None                    # seconds, if this run creates the data file
     if not DATA.exists():
         print("No case data yet: creating 1,000,000 cases (about 15 seconds)...", flush=True)
-        save_csv(build_dataset(1_000_000))
+        generated, _ = timed(lambda: save_csv(build_dataset(1_000_000)))
+        print(f"Created {DATA.name} in {generated:.1f} s.")
     print("Loading cases...", flush=True)
     start = time.perf_counter()
     cases = load_csv(limit=max_n)
@@ -532,7 +565,7 @@ def run_gui(max_n: int | None = None, port: int = 8000) -> None:
     print(f"Loaded {len(cases):,} cases in {time.perf_counter() - start:.1f} s.")
     loaded_all = max_n is None or len(cases) < max_n
 
-    api = Api(firm, cases, loaded_all)
+    api = Api(firm, cases, loaded_all, generated)
     server = HTTPServer(("127.0.0.1", port), make_handler(api))
     print(f"\n  Open this in your browser:  http://localhost:{port}")
     print("  (In a codespace, click 'Open in Browser' when it offers, or use the PORTS tab.)")

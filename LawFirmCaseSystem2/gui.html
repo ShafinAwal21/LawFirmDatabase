@@ -95,6 +95,9 @@
   fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px 12px; margin: 0; min-width: 0; }
   legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
   .stack { display: grid; gap: 12px; }
+  .lock-note { margin: 8px 0 0; padding: 6px 10px; border-left: 3px solid var(--accent);
+               background: var(--accent-soft); border-radius: 0 6px 6px 0; font-size: 13px; }
+  .notice { color: var(--good); font-size: 13px; font-weight: 600; }
   @media (max-width: 520px) { .figs { grid-template-columns: 1fr; } .barcell { display: none; } }
 </style>
 </head>
@@ -104,6 +107,7 @@
     <div class="top">
       <h1>Law Firm Case Manager</h1>
       <span class="summary" id="summary">Loading…</span>
+      <span class="notice" id="generated" hidden></span>
       <span class="save-area" id="save-area" hidden>
         <span class="badge" id="unsaved">Unsaved changes</span>
         <button class="go" id="save">Save to CSV</button>
@@ -170,7 +174,7 @@
             <label>Our client is the <select id="n-role"></select></label>
             <label>Attorney <select id="n-att"></select></label>
           </div>
-          <p class="hint" id="n-role-note" style="margin:8px 0 0"></p>
+          <p class="lock-note" id="n-role-note" hidden></p>
         </fieldset>
         <fieldset><legend>The client</legend>
           <div class="row" style="margin-bottom:10px">
@@ -205,6 +209,14 @@
         Run it after making changes.</p>
       <button class="go" id="check-go">Run the check</button>
       <div class="out" id="check-out"></div>
+    </div>
+    <div class="card">
+      <h2>Export current data</h2>
+      <p class="hint">Writes every case as it is now, including any changes made here, to
+        <code id="export-file">data/data.csv</code>. It only happens once: if that file already
+        exists it is never overwritten. The main file, data/cases.csv, isn't touched.</p>
+      <button class="go" id="export-go">Export current data</button>
+      <div class="out" id="export-out"></div>
     </div>
   </section>
 
@@ -501,9 +513,16 @@ function fillNewForm() {
   const type = OPTS.types.find(t => t.name === $("n-type").value) || OPTS.types[0];
   show($("n-sub"), type.subcases.map(s => el("option", {}, s)));
   show($("n-role"), type.roles.map(r => el("option", {}, r)));
-  $("n-role").disabled = type.roles.length === 1;
-  $("n-role-note").textContent = type.roles.length === 1
-    ? `In ${type.name} cases the firm only represents the ${type.roles[0]}.` : "";
+  // The rulebook (CLIENT_ROLES) allows only one side in some areas: the box is locked
+  // to that side, and the note says why and how to get the other side.
+  const locked = type.roles.length === 1;
+  $("n-role").disabled = locked;
+  $("n-role").title = locked ? `Locked: ${type.name} only allows ${type.roles[0]}` : "";
+  $("n-role-note").hidden = !locked;
+  $("n-role-note").textContent = locked
+    ? `🔒 Locked to ${type.roles[0]}: in ${type.name} cases the firm only represents the ` +
+      `${type.roles[0]} (the firm's rule). To choose ${type.roles[0] === "Defendant" ? "Plaintiff" : "Defendant"}, ` +
+      `pick another practice area.` : "";
   show($("n-att"), type.attorneys.map(a => el("option", {value: a.id}, `${a.name} · ${a.rate}/hr`)));
 }
 function setClientMode(isNew) {
@@ -550,6 +569,18 @@ $("new-form").addEventListener("submit", e => {
       refreshSummary();
     } catch (err) { fail(out, err); }
   });
+});
+
+$("export-go").addEventListener("click", async e => {
+  const out = $("export-out");
+  await busy(e.currentTarget, async () => {
+    show(out, el("p", {class: "hint"}, "Writing every case… (a million takes a few seconds)"));
+    try {
+      const r = await post("/api/export");
+      show(out, el("p", {class: "msg ok"}, "✓ " + r.message));
+    } catch (err) { fail(out, err); }
+  });
+  refreshSummary();               // after busy() re-enables it, so a spent button stays off
 });
 
 $("check-go").addEventListener("click", e => busy(e.currentTarget, async () => {
@@ -732,6 +763,14 @@ async function refreshSummary(keepMessage) {
   $("summary").textContent = `${fmtN(s.cases)} cases · ${fmtN(s.clients)} clients · ` +
     `filed ${s.first_date} to ${s.last_date} · AVL tree ${s.tree_height} levels`;
   if (s.cases) $("id-hint").textContent = `Case IDs run from ${fmtN(s.first_id)} to ${fmtN(s.last_id)}.`;
+  $("generated").hidden = !s.generated_seconds;
+  if (s.generated_seconds) $("generated").textContent =
+    `✓ ${s.data_file} was created this run (${fmtN(s.cases)} cases in ${s.generated_seconds.toFixed(1)} s)`;
+  $("export-file").textContent = s.export_file;
+  if (s.exported) {               // once the file exists the button is spent
+    $("export-go").disabled = true;
+    $("export-go").textContent = `Already exported to ${s.export_file}`;
+  }
   $("save-area").hidden = !s.changed && !keepMessage;
   $("save").hidden = !s.changed || !s.can_save;
   if (s.changed) $("unsaved").textContent = s.can_save
@@ -753,6 +792,9 @@ async function refreshSummary(keepMessage) {
       onclick: () => setTreeSize(n)}, fmtN(n))));
     setTreeSize(s.tree_sizes.includes(20000) ? 20000 : s.tree_sizes[s.tree_sizes.length - 1]);
     show($("n-type"), OPTS.types.map(t => el("option", {}, t.name)));
+    // Start on an area where both sides are allowed; Securities Fraud stays in the list.
+    const both = OPTS.types.find(t => t.roles.length > 1);
+    if (both) $("n-type").value = both.name;
     fillNewForm();
     $("n-filed").value = OPTS.today;
   } catch (err) {
